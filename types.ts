@@ -1,8 +1,9 @@
 
 export enum FocusStatus {
-  DEEP_FLOW = 'Deep Flow',
-  STEADY = 'Steady',
-  DISTRACTED = 'Distracted'
+  GRADE_A = '100 pts',
+  GRADE_B = '80 pts',
+  GRADE_C = '60 pts',
+  GRADE_D = '40 pts'
 }
 
 export enum TimeOfDay {

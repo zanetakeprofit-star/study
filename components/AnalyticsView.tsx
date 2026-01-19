@@ -4,10 +4,10 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   Cell, PieChart, Pie, Legend 
 } from 'recharts';
-import { Download, Calendar, TrendingUp, History, Clock, Tag } from 'lucide-react';
+import { Download, Calendar, TrendingUp, History, Clock, Tag, Zap } from 'lucide-react';
 import { getSessions, exportToCSV } from '../services/storage';
 import { FocusStatus, TimeOfDay, FocusSession } from '../types';
-import { COLORS } from '../constants';
+import { COLORS, calculateEfficiency } from '../constants';
 
 type TimeRange = 'Day' | 'Week' | 'Month';
 
@@ -32,6 +32,9 @@ const AnalyticsView: React.FC = () => {
     });
   }, [sessions, range]);
 
+  const totalTime = filteredSessions.reduce((acc, curr) => acc + curr.duration, 0);
+  const efficiencyScore = useMemo(() => calculateEfficiency(filteredSessions), [filteredSessions]);
+
   const timeOfDayData = useMemo(() => {
     const periods = {
       [TimeOfDay.MORNING]: 0,
@@ -46,17 +49,16 @@ const AnalyticsView: React.FC = () => {
 
   const statusData = useMemo(() => {
     const statuses = {
-      [FocusStatus.DEEP_FLOW]: 0,
-      [FocusStatus.STEADY]: 0,
-      [FocusStatus.DISTRACTED]: 0,
+      [FocusStatus.GRADE_A]: 0,
+      [FocusStatus.GRADE_B]: 0,
+      [FocusStatus.GRADE_C]: 0,
+      [FocusStatus.GRADE_D]: 0,
     };
     filteredSessions.forEach(s => {
       statuses[s.status] += 1;
     });
     return Object.entries(statuses).map(([name, value]) => ({ name, value }));
   }, [filteredSessions]);
-
-  const totalTime = filteredSessions.reduce((acc, curr) => acc + curr.duration, 0);
 
   const formatDate = (iso: string) => {
     const d = new Date(iso);
@@ -66,7 +68,7 @@ const AnalyticsView: React.FC = () => {
 
   return (
     <div className="w-full space-y-10 animate-scale-up pb-20">
-      {/* Top Section: Range & Export */}
+      {/* Top Section */}
       <div className="flex flex-col md:flex-row justify-between items-center gap-4">
         <div className="glass p-1 rounded-2xl flex gap-1 shadow-sm border border-gray-100">
           {(['Day', 'Week', 'Month'] as TimeRange[]).map(r => (
@@ -91,31 +93,33 @@ const AnalyticsView: React.FC = () => {
         </button>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass p-8 rounded-[32px] border border-white/40 shadow-sm">
-          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-[0.2em] mb-3">Total Time</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-4xl font-bold tracking-tight">{totalTime}</h3>
-            <span className="text-gray-400 font-light">minutes</span>
-          </div>
+      {/* Main Efficiency Index (Quantification) */}
+      <div className="glass p-10 rounded-[48px] border border-white/40 shadow-xl flex flex-col md:flex-row items-center justify-between gap-8 relative overflow-hidden">
+        <div className="absolute top-0 right-0 p-8 opacity-5">
+           <Zap className="w-48 h-48" />
         </div>
-        <div className="glass p-8 rounded-[32px] border border-white/40 shadow-sm">
-          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-[0.2em] mb-3">Completed</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-4xl font-bold tracking-tight">{filteredSessions.length}</h3>
-            <span className="text-gray-400 font-light">sessions</span>
-          </div>
+        
+        <div className="flex-1 text-center md:text-left">
+          <p className="text-xs text-gray-400 font-bold uppercase tracking-[0.2em] mb-3">Efficiency Index</p>
+          <h2 className="text-6xl font-black tracking-tight mb-2">
+            {efficiencyScore}<span className="text-2xl text-gray-300 ml-1">pts</span>
+          </h2>
+          <p className="text-gray-500 max-w-sm">
+            {efficiencyScore >= 90 ? "Peak focus maintained. Exceptional performance." :
+             efficiencyScore >= 75 ? "Strong output. You're in a great rhythm." :
+             efficiencyScore >= 55 ? "Moderate focus. Room for deeper concentration." :
+             totalTime > 0 ? "Fragmented session. Focus on removing distractions." : "Begin your first session to track efficiency."}
+          </p>
         </div>
-        <div className="glass p-8 rounded-[32px] border border-white/40 shadow-sm">
-          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-[0.2em] mb-3">Focus Score</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-4xl font-bold tracking-tight text-blue-500">
-              {filteredSessions.length > 0 
-                ? Math.round((filteredSessions.filter(s => s.status !== FocusStatus.DISTRACTED).length / filteredSessions.length) * 100)
-                : 0}%
-            </h3>
-            <span className="text-gray-400 font-light">quality</span>
+
+        <div className="flex gap-8 items-center border-t md:border-t-0 md:border-l border-gray-100 pt-8 md:pt-0 md:pl-12">
+          <div className="text-center">
+            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">Time</p>
+            <p className="text-2xl font-bold">{totalTime}<span className="text-xs text-gray-400 ml-0.5">m</span></p>
+          </div>
+          <div className="text-center">
+            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">Sessions</p>
+            <p className="text-2xl font-bold">{filteredSessions.length}</p>
           </div>
         </div>
       </div>
@@ -125,7 +129,7 @@ const AnalyticsView: React.FC = () => {
         <div className="glass p-8 rounded-[32px] border border-white/40 shadow-sm">
           <div className="flex items-center gap-2 mb-8">
             <Calendar className="w-5 h-5 text-gray-400" />
-            <h4 className="font-semibold text-lg tracking-tight">Focus by Period</h4>
+            <h4 className="font-semibold text-lg tracking-tight">Time Distribution</h4>
           </div>
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -146,7 +150,7 @@ const AnalyticsView: React.FC = () => {
         <div className="glass p-8 rounded-[32px] border border-white/40 shadow-sm">
           <div className="flex items-center gap-2 mb-8">
             <TrendingUp className="w-5 h-5 text-gray-400" />
-            <h4 className="font-semibold text-lg tracking-tight">Quality Mix</h4>
+            <h4 className="font-semibold text-lg tracking-tight">Focus Grade Mix</h4>
           </div>
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -185,13 +189,13 @@ const AnalyticsView: React.FC = () => {
         <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
           {filteredSessions.length === 0 ? (
             <div className="text-center py-10 text-gray-400 italic font-light">
-              No sessions found for this period.
+              No data for this period.
             </div>
           ) : (
             filteredSessions.slice(0, 10).map((session) => (
               <div 
                 key={session.id} 
-                className="flex items-center justify-between p-4 bg-white/50 rounded-2xl border border-gray-100/50 hover:bg-white transition-all group"
+                className="flex items-center justify-between p-4 bg-white/50 rounded-2xl border border-gray-100/50 hover:bg-white transition-all"
               >
                 <div className="flex items-center gap-4">
                   <div 
@@ -199,7 +203,7 @@ const AnalyticsView: React.FC = () => {
                     style={{ backgroundColor: COLORS[session.status] }}
                   />
                   <div>
-                    <h5 className="text-sm font-semibold">{session.status}</h5>
+                    <h5 className="text-sm font-bold">{session.status}</h5>
                     <div className="flex items-center gap-3 mt-0.5">
                       <div className="flex items-center gap-1 text-[10px] text-gray-400 font-medium uppercase tracking-wider">
                         <Clock className="w-3 h-3" />
