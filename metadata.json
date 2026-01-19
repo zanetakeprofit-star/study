@@ -1,0 +1,5 @@
+{
+  "name": "FocusApple",
+  "description": "An Apple-inspired minimalist Pomodoro timer with deep focus tracking, detailed analytics, and data export capabilities.",
+  "requestFramePermissions": []
+}
