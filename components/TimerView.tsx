@@ -11,6 +11,8 @@ const SOUNDS = {
   BREAK_START: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3'  // Soft bubble/pop
 };
 
+const PERSISTENCE_KEY = 'focus_apple_active_timer';
+
 const TimerView: React.FC = () => {
   const [mode, setMode] = useState<TimerMode>(TimerMode.CLASSIC);
   const [customMinutes, setCustomMinutes] = useState(25);
@@ -30,11 +32,26 @@ const TimerView: React.FC = () => {
     }
   };
 
+  // Helper to persist timer state for background continuity
+  const persistState = useCallback((active: boolean, remaining: number, breakMode: boolean, total: number, timerMode: TimerMode) => {
+    if (active) {
+      const endTime = Date.now() + remaining * 1000;
+      localStorage.setItem(PERSISTENCE_KEY, JSON.stringify({
+        endTime,
+        isBreak: breakMode,
+        totalSeconds: total,
+        mode: timerMode
+      }));
+    } else {
+      localStorage.removeItem(PERSISTENCE_KEY);
+    }
+  }, []);
+
   const getInitialMinutes = useCallback((m: TimerMode, breakTime: boolean = false) => {
     if (breakTime) {
       if (m === TimerMode.CLASSIC) return 5;
       if (m === TimerMode.DEEP) return 10;
-      return 5; // Default break for custom
+      return 5;
     }
     if (m === TimerMode.CLASSIC) return 25;
     if (m === TimerMode.DEEP) return 40;
@@ -43,31 +60,88 @@ const TimerView: React.FC = () => {
 
   const resetTimer = useCallback((newMode: TimerMode, isBreakMode: boolean = false) => {
     const mins = getInitialMinutes(newMode, isBreakMode);
-    setTimeLeft(mins * 60);
-    setTotalSeconds(mins * 60);
+    const seconds = mins * 60;
+    setTimeLeft(seconds);
+    setTotalSeconds(seconds);
     setIsActive(false);
     setIsBreak(isBreakMode);
     setMode(newMode);
+    localStorage.removeItem(PERSISTENCE_KEY);
   }, [getInitialMinutes]);
+
+  // Handle syncing from persisted state (for background/refresh)
+  const syncFromBackground = useCallback(() => {
+    const saved = localStorage.getItem(PERSISTENCE_KEY);
+    if (saved) {
+      const { endTime, isBreak: savedIsBreak, totalSeconds: savedTotal, mode: savedMode } = JSON.parse(saved);
+      const remaining = Math.round((endTime - Date.now()) / 1000);
+      
+      setMode(savedMode);
+      setTotalSeconds(savedTotal);
+      setIsBreak(savedIsBreak);
+      
+      if (remaining > 0) {
+        setTimeLeft(remaining);
+        setIsActive(true);
+      } else {
+        // Finished while away
+        setTimeLeft(0);
+        setIsActive(false);
+        if (!savedIsBreak) {
+          setShowEvaluation(true);
+        } else {
+          resetTimer(savedMode, false);
+        }
+        localStorage.removeItem(PERSISTENCE_KEY);
+      }
+    }
+  }, [resetTimer]);
+
+  // Initial Sync and Visibility Listener
+  useEffect(() => {
+    syncFromBackground();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncFromBackground();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [syncFromBackground]);
 
   useEffect(() => {
     let interval: any = null;
     if (isActive && timeLeft > 0) {
       interval = setInterval(() => {
-        setTimeLeft((prev) => prev - 1);
+        setTimeLeft((prev) => {
+          const next = prev - 1;
+          if (next <= 0) {
+            clearInterval(interval);
+            return 0;
+          }
+          return next;
+        });
       }, 1000);
     } else if (timeLeft === 0 && isActive) {
       setIsActive(false);
+      localStorage.removeItem(PERSISTENCE_KEY);
       playSound(SOUNDS.COMPLETION);
       if (!isBreak) {
         setShowEvaluation(true);
       } else {
-        // Break finished, go back to work
         resetTimer(mode, false);
       }
     }
     return () => clearInterval(interval);
   }, [isActive, timeLeft, isBreak, mode, resetTimer]);
+
+  const toggleTimer = () => {
+    const nextActive = !isActive;
+    setIsActive(nextActive);
+    persistState(nextActive, timeLeft, isBreak, totalSeconds, mode);
+  };
 
   const handleEvaluationComplete = (status: FocusStatus) => {
     const session: FocusSession = {
@@ -81,11 +155,15 @@ const TimerView: React.FC = () => {
     saveSession(session);
     setShowEvaluation(false);
     
-    // Start break after evaluation
     setTimeout(() => {
       playSound(SOUNDS.BREAK_START);
-      resetTimer(mode, true);
+      const breakMins = getInitialMinutes(mode, true);
+      const breakSecs = breakMins * 60;
+      setTimeLeft(breakSecs);
+      setTotalSeconds(breakSecs);
+      setIsBreak(true);
       setIsActive(true);
+      persistState(true, breakSecs, true, breakSecs, mode);
     }, 500);
   };
 
@@ -200,7 +278,7 @@ const TimerView: React.FC = () => {
         </button>
 
         <button 
-          onClick={() => setIsActive(!isActive)}
+          onClick={toggleTimer}
           className={`w-24 h-24 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-xl ${
             isActive 
             ? 'bg-[#1D1D1F] text-white' 
